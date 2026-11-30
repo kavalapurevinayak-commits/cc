@@ -1,0 +1,15 @@
+# Maven build artifacts
+target/
+**/target/
+*.jar
+*.war
+
+# IDE & OS files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Logs & temporary files
+*.log
+.env

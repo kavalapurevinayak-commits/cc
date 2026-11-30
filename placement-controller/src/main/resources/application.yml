@@ -1,0 +1,22 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: risk-placement-controller
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+riskplacement:
+  kubernetes:
+    enabled: ${K8S_ENABLED:true}
+    workload-namespace: ${WORKLOAD_NAMESPACE:ha-workloads}
+    workload-image: ${WORKLOAD_IMAGE:risk-workload-app:1.0.0}
+  risk:
+    zone-failure-prob: 0.006
+    rack-failure-prob: 0.015
+    default-node-failure-prob: 0.020

@@ -1,0 +1,67 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: risk-aware-ha
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 30080
+        protocol: TCP
+  # AZ: az-east-1 | Rack: rack-a (2 nodes: low risk + medium risk)
+  - role: worker
+    labels:
+      topology.kubernetes.io/region: us-cloud
+      topology.kubernetes.io/zone: az-east-1
+      topology.cloud/rack: rack-a
+      topology.cloud/power-domain: pdu-1
+      risk.cloud/hardware-tier: enterprise
+      risk.cloud/node-risk: "0.012"
+      node-alias: worker-e1-ra-1
+  - role: worker
+    labels:
+      topology.kubernetes.io/region: us-cloud
+      topology.kubernetes.io/zone: az-east-1
+      topology.cloud/rack: rack-a
+      topology.cloud/power-domain: pdu-1
+      risk.cloud/hardware-tier: standard
+      risk.cloud/node-risk: "0.035"
+      node-alias: worker-e1-ra-2
+  # AZ: az-east-1 | Rack: rack-b (1 node: low risk)
+  - role: worker
+    labels:
+      topology.kubernetes.io/region: us-cloud
+      topology.kubernetes.io/zone: az-east-1
+      topology.cloud/rack: rack-b
+      topology.cloud/power-domain: pdu-2
+      risk.cloud/hardware-tier: enterprise
+      risk.cloud/node-risk: "0.015"
+      node-alias: worker-e1-rb-1
+  # AZ: az-west-2 | Rack: rack-c (2 nodes: low risk + high risk aging)
+  - role: worker
+    labels:
+      topology.kubernetes.io/region: us-cloud
+      topology.kubernetes.io/zone: az-west-2
+      topology.cloud/rack: rack-c
+      topology.cloud/power-domain: pdu-3
+      risk.cloud/hardware-tier: enterprise
+      risk.cloud/node-risk: "0.014"
+      node-alias: worker-w2-rc-1
+  - role: worker
+    labels:
+      topology.kubernetes.io/region: us-cloud
+      topology.kubernetes.io/zone: az-west-2
+      topology.cloud/rack: rack-c
+      topology.cloud/power-domain: pdu-3
+      risk.cloud/hardware-tier: legacy
+      risk.cloud/node-risk: "0.085"
+      node-alias: worker-w2-rc-2
+  # AZ: az-central-3 | Rack: rack-d (1 node: low risk)
+  - role: worker
+    labels:
+      topology.kubernetes.io/region: us-cloud
+      topology.kubernetes.io/zone: az-central-3
+      topology.cloud/rack: rack-d
+      topology.cloud/power-domain: pdu-4
+      risk.cloud/hardware-tier: enterprise
+      risk.cloud/node-risk: "0.010"
+      node-alias: worker-c3-rd-1

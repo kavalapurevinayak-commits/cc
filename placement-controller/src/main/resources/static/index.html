@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RiskGuard HA — Risk-Aware Replica Placement</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar-inner">
+        <div class="brand">
+            <div class="brand-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2L3 7v6c0 5.25 3.84 10.16 9 11 5.16-.84 9-5.75 9-11V7l-9-5z"/>
+                    <path d="M9 12l2 2 4-4"/>
+                </svg>
+            </div>
+            <div>
+                <h1>RiskGuard HA</h1>
+                <p class="subtitle">Risk-Aware Replica Placement Control Plane</p>
+            </div>
+        </div>
+        <div class="topbar-actions">
+            <span id="clusterModeBadge" class="badge badge-neutral">Connecting...</span>
+            <span id="clusterHealthBadge" class="badge badge-info">0 / 0 Nodes Ready</span>
+            <div class="topbar-divider"></div>
+            <button id="btnReconnect" class="btn btn-ghost" title="Re-check Kubernetes API connection">Reconnect K8s</button>
+            <button id="btnReset" class="btn btn-danger-ghost" title="Recover all faults and delete all workload pods">Reset Cluster</button>
+        </div>
+    </div>
+</header>
+
+<main class="container">
+    <!-- KPI Summary Strip -->
+    <section class="kpi-grid" aria-label="Cluster Key Metrics">
+        <div class="kpi-card">
+            <div class="kpi-head">
+                <span class="kpi-label">Risk-Aware Availability</span>
+                <span class="kpi-dot dot-ra"></span>
+            </div>
+            <strong id="kpiAvailability" class="kpi-value text-emerald">—</strong>
+            <span id="kpiSlaStatus" class="kpi-sub">Deploy a workload to evaluate</span>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-head">
+                <span class="kpi-label">Outage Risk Reduction</span>
+                <span class="kpi-dot dot-cyan"></span>
+            </div>
+            <strong id="kpiRiskReduction" class="kpi-value text-cyan">—</strong>
+            <span class="kpi-sub">Versus Naive Bin-Packing</span>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-head">
+                <span class="kpi-label">Active Workload Pods</span>
+                <span class="kpi-dot dot-indigo"></span>
+            </div>
+            <strong id="kpiPodsCount" class="kpi-value">0</strong>
+            <span id="kpiPodsRunning" class="kpi-sub">0 Running / 0 Down</span>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-head">
+                <span class="kpi-label">Active Chaos Faults</span>
+                <span class="kpi-dot dot-amber"></span>
+            </div>
+            <strong id="kpiFaultsCount" class="kpi-value text-amber">0</strong>
+            <span id="kpiFaultsList" class="kpi-sub">All fault domains healthy</span>
+        </div>
+    </section>
+
+    <!-- Full-Width Multi-Tier Topology Map (gives all 3 AZs generous breathing room) -->
+    <section class="panel topology-panel">
+        <div class="panel-header">
+            <div>
+                <h2>Multi-Tier Cloud Fault Domain Topology</h2>
+                <p class="helper-text">Availability Zones &rarr; Racks / PDUs &rarr; Worker Nodes &amp; Live Scheduled Replicas</p>
+            </div>
+            <div class="legend">
+                <span class="legend-item"><span class="dot dot-ra"></span>Risk-Aware Pod</span>
+                <span class="legend-item"><span class="dot dot-naive"></span>Naive Pod</span>
+                <span class="legend-item"><span class="dot dot-down"></span>Evicted / Down</span>
+            </div>
+        </div>
+        <div id="topologyGrid" class="topology-grid"></div>
+    </section>
+
+    <!-- Main Two-Column Control + Analytics Workspace -->
+    <div class="workspace-grid">
+        <!-- Left Column: Deploy & Chaos Controls -->
+        <div class="control-stack">
+            <section class="panel">
+                <div class="panel-header">
+                    <div>
+                        <h2>Deploy HA Workload</h2>
+                        <p class="helper-text">Compare Naive, Anti-Affinity &amp; Risk-Aware placement</p>
+                    </div>
+                    <span class="tag">Multi-Objective</span>
+                </div>
+
+                <div class="preset-row">
+                    <button type="button" class="chip" data-preset="ha-web">3-Rep HA Web</button>
+                    <button type="button" class="chip" data-preset="quorum-db">5-Rep Quorum DB</button>
+                    <button type="button" class="chip" data-preset="edge-lowlat">Low-Latency Edge</button>
+                </div>
+
+                <form id="deployForm" class="form-grid">
+                    <label class="field">
+                        <span>Application Name</span>
+                        <input id="appName" type="text" value="payment-api" required pattern="[a-zA-Z0-9-]+">
+                    </label>
+
+                    <div class="row-2">
+                        <label class="field">
+                            <span>Replicas (k)</span>
+                            <input id="replicas" type="number" min="1" max="8" value="3" required>
+                        </label>
+                        <label class="field">
+                            <span>Quorum (q)</span>
+                            <input id="quorum" type="number" min="1" max="8" value="1" required>
+                        </label>
+                    </div>
+
+                    <div class="row-2">
+                        <label class="field">
+                            <span>CPU / Replica (m)</span>
+                            <input id="cpuReq" type="number" min="50" max="1000" step="50" value="150" required>
+                        </label>
+                        <label class="field">
+                            <span>Memory / Replica (Mi)</span>
+                            <input id="memReq" type="number" min="64" max="1024" step="64" value="128" required>
+                        </label>
+                    </div>
+
+                    <label class="field">
+                        <span>SLA Target Availability</span>
+                        <select id="slaTarget">
+                            <option value="0.999">99.9% (Three Nines)</option>
+                            <option value="0.9995" selected>99.95% (Enterprise HA)</option>
+                            <option value="0.9999">99.99% (Four Nines)</option>
+                            <option value="0.99999">99.999% (Five Nines)</option>
+                        </select>
+                    </label>
+
+                    <div class="sliders-box">
+                        <div class="slider-row">
+                            <div class="slider-head">
+                                <label for="riskWeight">Risk Weight</label>
+                                <strong id="riskWeightVal" class="mono">0.70</strong>
+                            </div>
+                            <input id="riskWeight" type="range" min="0" max="1" step="0.05" value="0.70">
+                        </div>
+                        <div class="slider-row">
+                            <div class="slider-head">
+                                <label for="latencyWeight">Latency Weight</label>
+                                <strong id="latencyWeightVal" class="mono">0.15</strong>
+                            </div>
+                            <input id="latencyWeight" type="range" min="0" max="1" step="0.05" value="0.15">
+                        </div>
+                        <div class="slider-row">
+                            <div class="slider-head">
+                                <label for="balanceWeight">Balance Weight</label>
+                                <strong id="balanceWeightVal" class="mono">0.15</strong>
+                            </div>
+                            <input id="balanceWeight" type="range" min="0" max="1" step="0.05" value="0.15">
+                        </div>
+                    </div>
+
+                    <label class="checkbox-row">
+                        <input id="deployToK8s" type="checkbox" checked>
+                        <span>Schedule live Pods in Kubernetes (<code>ha-workloads</code>)</span>
+                    </label>
+
+                    <button type="submit" id="btnDeploy" class="btn btn-primary btn-full">
+                        Run Optimization &amp; Deploy Workload
+                    </button>
+                </form>
+            </section>
+
+            <section class="panel">
+                <div class="panel-header">
+                    <div>
+                        <h2>Chaos &amp; Fault Injection</h2>
+                        <p class="helper-text">Simulate correlated Zone, Rack, or Node outages</p>
+                    </div>
+                    <button id="btnRecoverAll" class="btn btn-xs btn-success-ghost">Recover All</button>
+                </div>
+                <div class="chaos-form">
+                    <div class="row-2">
+                        <select id="chaosScope">
+                            <option value="RACK">Rack / PDU</option>
+                            <option value="ZONE">Availability Zone</option>
+                            <option value="NODE">Single Node</option>
+                        </select>
+                        <select id="chaosTarget"></select>
+                    </div>
+                    <button id="btnInjectChaos" type="button" class="btn btn-danger btn-full">
+                        Inject Correlated Outage
+                    </button>
+                </div>
+                <div id="activeFailuresBox" class="failures-list"></div>
+            </section>
+        </div>
+
+        <!-- Right Column: Strategy Comparison & Pods Inspector -->
+        <div class="analytics-stack">
+            <section class="panel">
+                <div class="panel-header">
+                    <div>
+                        <h2>Placement Strategy Comparison &amp; Survivability</h2>
+                        <p class="helper-text">Exact analytical risk evaluation and live quorum survival across strategies</p>
+                    </div>
+                    <div id="workloadTabs" class="workload-tabs"></div>
+                </div>
+
+                <div id="comparisonEmpty" class="empty-state">
+                    <p class="empty-title">No workloads deployed yet</p>
+                    <p class="empty-sub">Click <strong>Run Optimization &amp; Deploy Workload</strong> to schedule Naive vs. Risk-Aware replicas into Kubernetes.</p>
+                </div>
+
+                <div id="comparisonContent" class="hidden">
+                    <div class="comparison-toolbar">
+                        <div class="toolbar-meta">
+                            <span class="tag mono" id="selectedAppLabel">app</span>
+                            <span id="selectedModeTag" class="badge badge-neutral"></span>
+                        </div>
+                        <div class="toolbar-btns">
+                            <button id="btnHealWorkload" class="btn btn-sm btn-emerald">Self-Heal Risk-Aware Pods</button>
+                            <button id="btnDeleteWorkload" class="btn btn-sm btn-danger-ghost">Delete Workload</button>
+                        </div>
+                    </div>
+
+                    <div id="strategyCards" class="strategy-cards"></div>
+
+                    <div class="charts-and-trace">
+                        <div class="subpanel">
+                            <h3>Joint Outage Probability (%) &mdash; Lower is Better</h3>
+                            <div id="riskChartSvg"></div>
+                        </div>
+                        <div class="subpanel">
+                            <h3>Risk-Aware Decision Trace</h3>
+                            <ul id="decisionTraceList" class="trace-list"></ul>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="panel">
+                <div class="panel-header">
+                    <div>
+                        <h2>Live Workload Pods Inspector</h2>
+                        <p class="helper-text">Verify directly in CLI: <code>kubectl get pods -n ha-workloads -o wide</code></p>
+                    </div>
+                    <span id="podTableCount" class="tag">0 pods</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                        <tr>
+                            <th>Pod Name</th>
+                            <th>App</th>
+                            <th>Strategy</th>
+                            <th>Node</th>
+                            <th>Zone / Rack</th>
+                            <th>Status</th>
+                        </tr>
+                        </thead>
+                        <tbody id="podsTableBody">
+                        <tr><td colspan="6" class="text-center muted empty-cell">No active workload pods scheduled</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </div>
+</main>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/app.js"></script>
+</body>
+</html>

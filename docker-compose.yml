@@ -1,0 +1,10 @@
+services:
+  placement-controller:
+    build:
+      context: ./placement-controller
+    container_name: risk-placement-controller
+    ports:
+      - "8080:8080"
+    environment:
+      - K8S_ENABLED=false
+    restart: unless-stopped
